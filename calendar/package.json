@@ -1,6 +1,6 @@
 {
-  "name": "@griches/apple-calendar-mcp",
-  "version": "1.0.0",
+  "name": "apple-mcp-fork-calendar",
+  "version": "2.0.0",
   "description": "MCP server for interacting with Apple Calendar on macOS",
   "main": "build/index.js",
   "bin": {
@@ -9,16 +9,17 @@
   "files": [
     "build/**/*.js",
     "build/**/*.d.ts",
-    "build/calendar-helper",
+    "build/AppleMCPCalendarHelper.app/**/*",
     "README.md"
   ],
   "scripts": {
-    "build": "tsc && npm run build:swift",
-    "build:swift": "swiftc -O -target arm64-apple-macosx13.0 -o build/calendar-helper-arm64 swift/CalendarHelper.swift -framework EventKit -framework Foundation && swiftc -O -target x86_64-apple-macosx13.0 -o build/calendar-helper-x86_64 swift/CalendarHelper.swift -framework EventKit -framework Foundation && lipo -create build/calendar-helper-arm64 build/calendar-helper-x86_64 -output build/calendar-helper && rm build/calendar-helper-arm64 build/calendar-helper-x86_64",
+    "build": "npm run build:ts && npm run build:swift",
+    "build:swift": "bash swift/build.sh",
     "start": "node build/index.js",
-    "test": "bun test",
-    "test:clean": "bun test --bail",
-    "prepublishOnly": "npm run build"
+    "test": "npm run build:ts && node --test tests/*.test.cjs",
+    "test:clean": "npm test",
+    "prepublishOnly": "npm run build",
+    "build:ts": "tsc"
   },
   "keywords": [
     "mcp",
@@ -31,19 +32,20 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/griches/apple-mcp.git",
+    "url": "https://github.com/ton-to-ton/apple-mcp-fork.git",
     "directory": "calendar"
   },
-  "homepage": "https://github.com/griches/apple-mcp/tree/main/calendar",
+  "homepage": "https://github.com/ton-to-ton/apple-mcp-fork/tree/main/calendar",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.0.0"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.1",
-    "zod": "^3.24.4"
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.15.3",
     "typescript": "^5.8.3"
-  }
+  },
+  "private": true
 }

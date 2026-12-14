@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleExecutable</key>
+  <string>calendar-helper</string>
+  <key>CFBundleIdentifier</key>
+  <string>io.github.ton-to-ton.apple-mcp.calendar-helper</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>Apple MCP Calendar Helper</string>
+  <key>CFBundleDisplayName</key>
+  <string>Apple MCP Calendar Helper</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0.0</string>
+  <key>CFBundleVersion</key>
+  <string>1.0.0</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Allow Apple MCP Calendar Helper to read calendars and perform the calendar changes you request through your MCP client.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Allow Apple MCP Calendar Helper to read calendars and perform the calendar changes you request through your MCP client.</string>
+</dict>
+</plist>

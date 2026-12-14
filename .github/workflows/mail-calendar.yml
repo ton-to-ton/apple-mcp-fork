@@ -1,0 +1,59 @@
+name: Mail and Calendar checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mail-calendar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            mail/package-lock.json
+            calendar/package-lock.json
+      - run: npm --prefix mail ci --ignore-scripts --no-audit
+      - run: npm --prefix calendar ci --ignore-scripts --no-audit
+      - run: npm --prefix mail test
+      - run: npm --prefix calendar test
+      - run: node --test scripts/tests/*.test.mjs
+      - run: node scripts/mcp-config.mjs
+      - run: npm --prefix mail audit --omit=dev --audit-level=high
+      - run: npm --prefix calendar audit --omit=dev --audit-level=high
+
+  macos-build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            mail/package-lock.json
+            calendar/package-lock.json
+      - run: npm --prefix mail ci --ignore-scripts --no-audit
+      - run: npm --prefix calendar ci --ignore-scripts --no-audit
+      - run: npm --prefix mail test
+      - run: npm --prefix calendar test
+      - run: npm --prefix calendar run build:swift
+      - name: Verify native bundle without accessing Calendar data
+        run: |
+          plutil -lint calendar/build/AppleMCPCalendarHelper.app/Contents/Info.plist
+          codesign --verify --deep --strict calendar/build/AppleMCPCalendarHelper.app
+          lipo -verify_arch arm64 x86_64 calendar/build/AppleMCPCalendarHelper.app/Contents/MacOS/calendar-helper
+          calendar/build/AppleMCPCalendarHelper.app/Contents/MacOS/calendar-helper --diagnose
+      - run: node scripts/mcp-config.mjs
