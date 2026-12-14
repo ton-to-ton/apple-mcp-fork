@@ -54,6 +54,6 @@ jobs:
         run: |
           plutil -lint calendar/build/AppleMCPCalendarHelper.app/Contents/Info.plist
           codesign --verify --deep --strict calendar/build/AppleMCPCalendarHelper.app
-          lipo -verify_arch arm64 x86_64 calendar/build/AppleMCPCalendarHelper.app/Contents/MacOS/calendar-helper
+          lipo calendar/build/AppleMCPCalendarHelper.app/Contents/MacOS/calendar-helper -verify_arch arm64 x86_64
           calendar/build/AppleMCPCalendarHelper.app/Contents/MacOS/calendar-helper --diagnose
       - run: node scripts/mcp-config.mjs
