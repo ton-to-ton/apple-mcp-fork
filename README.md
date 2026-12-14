@@ -1,431 +1,86 @@
-# Apple MCP Servers
+# Apple Mail and Calendar MCP — ton-to-ton fork
 
-A collection of [Model Context Protocol (MCP)](https://modelcontextprotocol.io) servers that provide AI assistants with access to native Apple applications on macOS.
+This fork of [griches/apple-mcp](https://github.com/griches/apple-mcp) focuses on Apple Mail and Calendar. Both servers are **read-only by default**. Writes require an explicit startup option and the checks described below.
 
-## Servers
-
-| Server | NPM Package | Description |
-|--------|-------------|-------------|
-| [Apple Notes](#apple-notes) | [![npm](https://img.shields.io/npm/v/@griches/apple-notes-mcp)](https://www.npmjs.com/package/@griches/apple-notes-mcp) | Read, create, update, move, and delete notes and folders |
-| [Apple Messages](#apple-messages) | [![npm](https://img.shields.io/npm/v/@griches/apple-messages-mcp)](https://www.npmjs.com/package/@griches/apple-messages-mcp) | Read message history, search conversations, and send messages |
-| [Apple Contacts](#apple-contacts) | [![npm](https://img.shields.io/npm/v/@griches/apple-contacts-mcp)](https://www.npmjs.com/package/@griches/apple-contacts-mcp) | Manage contacts, groups, and contact details |
-| [Apple Mail](#apple-mail) | [![npm](https://img.shields.io/npm/v/@griches/apple-mail-mcp)](https://www.npmjs.com/package/@griches/apple-mail-mcp) | Read, send, search, flag, and manage email |
-| [Apple Reminders](#apple-reminders) | [![npm](https://img.shields.io/npm/v/@griches/apple-reminders-mcp)](https://www.npmjs.com/package/@griches/apple-reminders-mcp) | Create, update, complete, and manage reminders and lists |
-| [Apple Calendar](#apple-calendar) | [![npm](https://img.shields.io/npm/v/@griches/apple-calendar-mcp)](https://www.npmjs.com/package/@griches/apple-calendar-mcp) | Create, update, and manage calendar events |
-| [Apple Maps](#apple-maps) | [![npm](https://img.shields.io/npm/v/@griches/apple-maps-mcp)](https://www.npmjs.com/package/@griches/apple-maps-mcp) | Search locations, get directions, and drop pins (visual only — limited by Apple's automation support) |
+This is a source-built fork. The `@griches/...` packages on npm run upstream code, not these changes. The two fork packages are private to prevent accidental publication under upstream names.
 
 ## Requirements
 
-- **macOS 13+**
-- **Node.js** 18+ (22+ for Apple Messages)
-- **Full Disk Access** granted to your terminal app (System Settings > Privacy & Security > Full Disk Access) — required for reading the Messages database
-- **The associated Apple app must be running** for AppleScript-based servers (Notes, Contacts, Mail, Messages, Maps) — these communicate via AppleScript so the app needs to be open. Calendar and Reminders use EventKit directly and do not require the app to be open.
+- macOS 14 or later, Node.js 22 or later, and Xcode Command Line Tools.
+- Apple Mail accounts and Calendar calendars configured on the Mac.
+- Normal macOS Automation permission for Mail and Calendar permission for the bundled native helper.
 
-## Safety Modes
+The other five upstream modules remain in this repository for reference. They are outside this fork's current repair scope and are not enabled by the generated configuration.
 
-All servers (except Apple Maps, which is UI-only) support two optional safety flags:
+## Build and configure
 
-| Mode | Flag | Behaviour |
-|------|------|-----------|
-| **Normal** (default) | _(none)_ | All tools available, no restrictions |
-| **Read-only** | `--read-only` | Destructive/write tools are not registered at all |
-| **Confirm** | `--confirm-destructive` | Destructive tools require a `confirm: true` parameter; without it they return a warning asking the AI to check with the user first |
-
-### Claude Desktop
-
-```json
-{
-  "mcpServers": {
-    "apple-notes": {
-      "command": "npx",
-      "args": ["@griches/apple-notes-mcp", "--read-only"]
-    },
-    "apple-messages": {
-      "command": "npx",
-      "args": ["@griches/apple-messages-mcp", "--confirm-destructive"]
-    }
-  }
-}
+```sh
+git clone https://github.com/ton-to-ton/apple-mcp-fork.git
+cd apple-mcp-fork
+npm --prefix mail ci --ignore-scripts
+npm --prefix mail run build
+npm --prefix calendar ci --ignore-scripts
+npm --prefix calendar run build
+node scripts/mcp-config.mjs
 ```
 
-### Claude Code
+The last command prints an MCP configuration with the actual absolute checkout and Node paths. Copy its `mcpServers` entries into your MCP client's settings, preserving unrelated settings. The checked-in `.mcp.json` intentionally enables no server automatically.
 
-```bash
-claude mcp add apple-notes -- npx @griches/apple-notes-mcp --read-only
-claude mcp add apple-messages -- npx @griches/apple-messages-mcp --confirm-destructive
+To enable writes for a specific server, generate its configuration explicitly:
+
+```sh
+node scripts/mcp-config.mjs --allow-mail-writes
+node scripts/mcp-config.mjs --allow-calendar-writes
 ```
 
-### Destructive tools by server
+Both options may be combined. Keep the client's own approval controls enabled for writes. A tool argument such as `confirm: true` records intent; it does **not** prove that a person approved the action.
 
-| Server | Destructive tools |
-|--------|-------------------|
-| Notes | `delete_note`, `delete_folder` |
-| Contacts | `delete_contact`, `delete_group` |
-| Reminders | `delete_reminder`, `delete_list` |
-| Calendar | `delete_event` |
+| Server startup options | Behavior |
+| --- | --- |
+| No option, or `--read-only` | Expose read tools only |
+| `--allow-writes` | Expose write tools with operation-specific validation |
+| `--allow-writes --confirm-destructive` | Also require explicit confirmation for supported additional destructive operations |
+| Conflicting or unknown options | Refuse startup |
 
-## Installation
+Restart the MCP client after changing modes so that it refreshes the tool list. Version 2 changes tool schemas; old calls using title-based Calendar selectors or implicit Mail senders must be updated.
 
-All servers are published on [npm](https://www.npmjs.com/search?q=%40griches%2Fapple) under the `@griches` scope. No cloning or building required — install and run directly with `npx`:
+Read-only mode is enforced by these servers. macOS still grants broad Mail Automation access and Calendar full access to the respective host/helper; these OS permissions are not read-only grants.
 
-```bash
-# Apple Notes
-npx @griches/apple-notes-mcp
+## What changed
 
-# Apple Messages
-npx @griches/apple-messages-mcp
+### Mail
 
-# Apple Contacts
-npx @griches/apple-contacts-mcp
+- Fixed JavaScript for Automation program with JSON arguments/results, preserving multiline and Unicode data.
+- Explicit account identifiers, enabled-account checks, unambiguous mailbox selection, and account-scoped searches/counts.
+- Bounded pagination, date filters, body truncation, serialized application access, and subprocess deadlines.
+- Explicit senders and a draft-first review flow. Sending requires checking the current draft and confirming the reviewed contents. An unreadable or changed draft fails closed.
 
-# Apple Reminders
-npx @griches/apple-reminders-mcp
+See [Mail setup and tools](mail/README.md).
 
-# Apple Calendar
-npx @griches/apple-calendar-mcp
+### Calendar
 
-# Apple Maps
-npx @griches/apple-maps-mcp
+- EventKit reads and writes using calendar/event identifiers instead of the first matching title.
+- Zoned ISO 8601 timed events and explicit all-day dates; no silent conversion to midnight.
+- Calendar identity is retained even when different calendars contain otherwise identical events.
+- Recurring and detached occurrence mutations are explicitly rejected in this release.
+- A standalone native app bundle uses the ordinary macOS permission prompt. No private permission-bypass API is used.
 
-# Apple Mail
-npx @griches/apple-mail-mcp
+See [Calendar setup and tools](calendar/README.md).
+
+## Validation
+
+```sh
+npm --prefix mail test
+npm --prefix calendar test
+node --test scripts/tests/*.test.mjs
+npm --prefix mail audit --omit=dev
+npm --prefix calendar audit --omit=dev
 ```
 
-### Claude Code
+CI runs the offline tests on Linux and macOS, and compiles/verifies the Calendar helper on macOS. These tests do not read personal mail/calendars or send mail. Permission prompts, Mail composer behavior, and provider synchronization still need the [Mac acceptance checks](docs/mac-acceptance.md) before routine write use.
 
-```bash
-claude mcp add apple-notes -- npx @griches/apple-notes-mcp
-claude mcp add apple-messages -- npx @griches/apple-messages-mcp
-claude mcp add apple-contacts -- npx @griches/apple-contacts-mcp
-claude mcp add apple-reminders -- npx @griches/apple-reminders-mcp
-claude mcp add apple-calendar -- npx @griches/apple-calendar-mcp
-claude mcp add apple-maps -- npx @griches/apple-maps-mcp
-claude mcp add apple-mail -- npx @griches/apple-mail-mcp
-```
+The servers use local stdio. Data returned to an MCP client can be included in that client's model requests; local app access does not imply that the complete AI workflow stays on the Mac.
 
-### Claude Desktop
+## Review scope and attribution
 
-Add to your `claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "apple-notes": {
-      "command": "npx",
-      "args": ["@griches/apple-notes-mcp"]
-    },
-    "apple-messages": {
-      "command": "npx",
-      "args": ["@griches/apple-messages-mcp"]
-    },
-    "apple-contacts": {
-      "command": "npx",
-      "args": ["@griches/apple-contacts-mcp"]
-    },
-    "apple-reminders": {
-      "command": "npx",
-      "args": ["@griches/apple-reminders-mcp"]
-    },
-    "apple-calendar": {
-      "command": "npx",
-      "args": ["@griches/apple-calendar-mcp"]
-    },
-    "apple-maps": {
-      "command": "npx",
-      "args": ["@griches/apple-maps-mcp"]
-    },
-    "apple-mail": {
-      "command": "npx",
-      "args": ["@griches/apple-mail-mcp"]
-    }
-  }
-}
-```
-
-## Install from Source
-
-If you prefer to build from source:
-
-```bash
-git clone https://github.com/griches/apple-mcp.git
-cd apple-mcp
-
-# Apple Notes
-cd notes && npm install && npm run build
-
-# Apple Messages
-cd ../messages && npm install && npm run build
-
-# Apple Contacts
-cd ../contacts && npm install && npm run build
-
-# Apple Reminders
-cd ../reminders && npm install && npm run build
-
-# Apple Calendar
-cd ../calendar && npm install && npm run build
-
-# Apple Maps
-cd ../maps && npm install && npm run build
-
-# Apple Mail
-cd ../mail && npm install && npm run build
-```
-
-Then configure your MCP client to run the built files directly:
-
-```json
-{
-  "mcpServers": {
-    "apple-notes": {
-      "command": "node",
-      "args": ["/absolute/path/to/notes/build/index.js"]
-    },
-    "apple-messages": {
-      "command": "node",
-      "args": ["/absolute/path/to/messages/build/index.js"]
-    },
-    "apple-contacts": {
-      "command": "node",
-      "args": ["/absolute/path/to/contacts/build/index.js"]
-    },
-    "apple-reminders": {
-      "command": "node",
-      "args": ["/absolute/path/to/reminders/build/index.js"]
-    },
-    "apple-calendar": {
-      "command": "node",
-      "args": ["/absolute/path/to/calendar/build/index.js"]
-    },
-    "apple-maps": {
-      "command": "node",
-      "args": ["/absolute/path/to/maps/build/index.js"]
-    },
-    "apple-mail": {
-      "command": "node",
-      "args": ["/absolute/path/to/mail/build/index.js"]
-    }
-  }
-}
-```
-
----
-
-## Apple Notes
-
-An MCP server that interacts with Apple Notes via AppleScript.
-
-### Tools
-
-| Tool | Description |
-|------|-------------|
-| `list_folders` | List all folders in Apple Notes |
-| `create_folder` | Create a new folder |
-| `list_notes` | List all notes in a folder |
-| `get_note` | Get the full content of a note by title |
-| `create_note` | Create a new note (HTML body) in a folder |
-| `update_note` | Update the body of an existing note |
-| `move_note` | Move a note from one folder to another |
-| `append_to_note` | Append HTML content to an existing note |
-| `delete_note` | Delete a note |
-| `delete_folder` | Delete a folder and all its notes |
-| `search_notes` | Search notes by keyword in titles and body content |
-
-### Usage Examples
-
-- "List my Apple Notes folders"
-- "Get my Shopping note"
-- "Create a note called Meeting Notes in my Work folder"
-- "Search my notes for recipes"
-
----
-
-## Apple Messages
-
-An MCP server that reads messages from the macOS Messages database (SQLite) and sends messages via AppleScript.
-
-### Tools
-
-| Tool | Description |
-|------|-------------|
-| `list_chats` | List recent chats with last message preview |
-| `get_chat_messages` | Get message history for a specific chat (with optional date range filtering) |
-| `search_messages` | Search messages by text content |
-| `send_message` | Send an iMessage or SMS |
-| `get_chat_participants` | Get participants of a chat |
-
-### Permissions
-
-- **Reading messages**: Requires Full Disk Access for your terminal app to read `~/Library/Messages/chat.db`
-- **Sending messages**: macOS will prompt you to allow your terminal app to control the Messages app via AppleScript
-
-### Usage Examples
-
-- "Show my recent messages"
-- "Search my messages for flight confirmation"
-- "Send a message to +1234567890 saying I'm on my way"
-
----
-
-## Apple Contacts
-
-An MCP server that interacts with Apple Contacts via AppleScript.
-
-### Tools
-
-| Tool | Description |
-|------|-------------|
-| `list_groups` | List all groups in Apple Contacts |
-| `list_contacts` | List all contacts, optionally filtered by group |
-| `get_contact` | Get full details of a contact (emails, phones, addresses, etc.) |
-| `search_contacts` | Search contacts by name |
-| `create_contact` | Create a new contact with optional email, phone, organization |
-| `update_contact` | Update an existing contact's details |
-| `delete_contact` | Delete a contact by name |
-| `create_group` | Create a new group |
-| `delete_group` | Delete a contact group |
-| `add_contact_to_group` | Add a contact to a group |
-| `remove_contact_from_group` | Remove a contact from a group |
-
-### Usage Examples
-
-- "List all my contacts"
-- "Find contacts named John"
-- "Get details for Jane Smith"
-- "Create a contact for Bob Jones at Acme Corp"
-
----
-
-## Apple Reminders
-
-An MCP server that interacts with Apple Reminders via EventKit — fast, reliable, and no dependency on the Reminders app being open.
-
-### Tools
-
-| Tool | Description |
-|------|-------------|
-| `list_lists` | List all reminder lists |
-| `create_list` | Create a new reminder list |
-| `list_reminders` | List reminders with a due date in a list (optionally include completed) |
-| `get_reminder` | Get full details of a reminder by name or id |
-| `create_reminder` | Create a new reminder with optional due date, notes, and priority |
-| `update_reminder` | Update an existing reminder's details (by name or id) |
-| `complete_reminder` | Mark a reminder as completed (by name or id) |
-| `uncomplete_reminder` | Mark a completed reminder as incomplete (by name or id) |
-| `delete_reminder` | Delete a reminder (by name or id) |
-| `delete_list` | Delete a reminder list and all its reminders |
-| `search_reminders` | Search reminders by name across lists |
-
-### Usage Examples
-
-- "Show my reminder lists"
-- "List reminders in my Shopping list"
-- "Create a reminder to buy milk in my Groceries list"
-- "Mark the dentist appointment reminder as done"
-
----
-
-## Apple Calendar
-
-An MCP server that interacts with Apple Calendar via EventKit — fast, reliable, and no dependency on the Calendar app being open for reads. Write operations (create, update, delete) use AppleScript.
-
-### Permissions
-
-- **Calendar access**: macOS will prompt you to grant calendar access the first time the server runs (System Settings > Privacy & Security > Calendars)
-- **Creating/updating/deleting events**: macOS will prompt you to allow your terminal app to control the Calendar app via AppleScript
-
-### Tools
-
-| Tool | Description |
-|------|-------------|
-| `list_calendars` | List all calendars |
-| `list_all_events` | List events across all calendars within a date range |
-| `list_events` | List events in a specific calendar within a date range |
-| `get_event` | Get full details of an event by summary/title, including alerts |
-| `create_event` | Create a new event with date, time, location, description, and optional alerts |
-| `update_event` | Update an existing event's details, including alerts |
-| `delete_event` | Delete an event by summary/title |
-| `search_events` | Search events by summary/title across calendars |
-
-### Usage Examples
-
-- "List my calendars"
-- "Show events in my Work calendar for next week"
-- "Create a meeting tomorrow at 2pm in my Work calendar"
-- "Create a dentist appointment on Friday at 10am with an alert 2 hours before"
-- "Add a 30-minute alert to my Team Standup event"
-- "Search for events about standup"
-
----
-
-## Apple Maps
-
-An MCP server that interacts with Apple Maps using Maps URL schemes.
-
-> **Note:** Apple Maps has a very limited AppleScript/automation dictionary compared to other Apple apps. There is no supported way to programmatically read back search results, route details, or location data from Maps. As a result, these tools open Apple Maps with the requested query but cannot return structured data (e.g. addresses, coordinates, distances) to the agent. The results are visual — you'll see them in the Maps app.
-
-### Tools
-
-| Tool | Description |
-|------|-------------|
-| `search_location` | Search for a location in Apple Maps |
-| `get_directions` | Get directions between two locations (driving, walking, or transit) |
-| `drop_pin` | Drop a pin at specific coordinates |
-| `open_address` | Open a specific address in Apple Maps |
-| `save_to_favorites` | Open a location in Maps so you can save it as a favorite |
-
-### Usage Examples
-
-- "Search for coffee shops near Times Square"
-- "Get walking directions from Central Park to the Met"
-- "Show me 1 Apple Park Way, Cupertino on a map"
-- "Drop a pin at 48.8584, 2.2945"
-
----
-
-## Apple Mail
-
-An MCP server that interacts with Apple Mail via AppleScript.
-
-### Tools
-
-| Tool | Description |
-|------|-------------|
-| `list_mailboxes` | List all mailboxes across accounts with unread counts |
-| `list_messages` | List recent messages in a mailbox, optionally filtered to unread only |
-| `get_message` | Get the full content of an email by ID |
-| `search_messages` | Search emails by subject or sender across mailboxes |
-| `send_email` | Send an email with optional CC/BCC (supports multiple recipients) |
-| `get_unread_count` | Get unread count for a mailbox or all mailboxes |
-| `move_message` | Move an email to a different mailbox |
-| `mark_read` | Mark an email as read or unread |
-| `delete_message` | Delete an email (moves to trash) |
-| `flag_message` | Flag or unflag an email message |
-
-### Usage Examples
-
-- "How many unread emails do I have?"
-- "Show my recent emails in INBOX"
-- "Show my unread emails in INBOX"
-- "Search my email for invoices"
-- "Send an email to bob@example.com about the meeting"
-
----
-
-## Development
-
-Each server is a standalone TypeScript project in its own directory.
-
-```bash
-# Run tests for Notes
-cd notes
-npm test
-
-# Run tests for Messages
-cd messages
-npm test
-```
-
-## License
-
-MIT
+[Review fixes and remaining limits (Japanese)](docs/review-fixes.ja.md) maps this work to upstream issues. The original project lists MIT in package metadata, but the reviewed baseline does not include a license file; [upstream issue #8](https://github.com/griches/apple-mcp/issues/8) remains unresolved. This fork does not invent an upstream license grant.
